@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>English Practice – iOS Version</title>
+  <meta name="description" content="A simple Web Speech API demo that works on iOS Safari. Choose voice, rate and pitch, then tap to speak.">
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+      background:#f9fafb; color:#111; margin:0; padding:1rem;
+      line-height: 1.5;
+    }
+    header { display:flex; align-items:center; justify-content:space-between; }
+    h1 { font-size:1.4rem; margin:0.2rem 0; }
+    .card {
+      background: #fff; border: 1px solid #e5e7eb; border-radius: 12px;
+      padding: 1rem; margin: 0.5rem 0;
+      box-shadow: 0 1px 2px rgba(0,0,0,.03);
+    }
+    label { display:block; margin: 0.4rem 0 0.2rem; }
+    select, input[type=range], input[type=text], textarea {
+      width: 100%;
+      padding: 0.5rem; border-radius: 8px; border: 1px solid #e5e7eb;
+      background: #fff;
+    }
+    .row { display:flex; gap:0.75rem; }
+    .row > div { flex:1; }
+    button {
+      background:#007AFF; color:white; border:none;
+      padding:0.7rem 1rem; border-radius:10px; margin:0.2rem 0.2rem 0.2rem 0;
+      font-weight:600;
+    }
+    button.secondary { background:#f3f4f6; color:#111; }
+    small.help { color:#6b7280; }
+    footer { margin-top:1rem; color:#6b7280; font-size:0.9rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>iOS English Speech Test</h1>
+    <button id="btnTest">測試語音</button>
+  </header>
+
+  <div class="card">
+    <p>點擊按鈕後，iOS Safari 應該會發出聲音。若無聲音，請再點一次或等候語音清單載入。</p>
+    <div class="row">
+      <div>
+        <label for="voiceSelect">Voice</label>
+        <select id="voiceSelect" aria-label="Voice selection"></select>
+      </div>
+      <div>
+        <label for="rateCtrl">Rate</label>
+        <input id="rateCtrl" type="range" min="0.5" max="2" step="0.1" value="1" />
+      </div>
+      <div>
+        <label for="pitchCtrl">Pitch</label>
+        <input id="pitchCtrl" type="range" min="0.5" max="2" step="0.1" value="1" />
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <label for="customText">自訂要朗讀的文字</label>
+    <textarea id="customText" rows="3" placeholder="輸入要朗讀的英文或中文...">Hello, welcome to English practice!</textarea>
+    <div>
+      <button id="btnSpeak">朗讀自訂文字</button>
+      <button id="btnStop" class="secondary">停止</button>
+    </div>
+    <small class="help">提示：iOS 需要使用者的點擊互動才能播放語音；不同機型的可用語音清單可能不同。</small>
+  </div>
+
+  <footer>Powered by the Web Speech API (<code>window.speechSynthesis</code>).</footer>
+
+<script>
+(() => {
+  const synth = window.speechSynthesis;
+  if (!synth) {
+    alert("此瀏覽器不支援 Web Speech API 的語音合成功能。請改用 iOS Safari 或新版 Chrome。");
+    return;
+  }
+
+  let VOICES = [];
+  const voiceSelect = document.getElementById("voiceSelect");
+  const rateCtrl = document.getElementById("rateCtrl");
+  const pitchCtrl = document.getElementById("pitchCtrl");
+  const btnTest = document.getElementById("btnTest");
+  const btnSpeak = document.getElementById("btnSpeak");
+  const btnStop = document.getElementById("btnStop");
+  const customText = document.getElementById("customText");
+
+  function populateVoices() {
+    VOICES = synth.getVoices() || [];
+    voiceSelect.innerHTML = "";
+    VOICES.forEach((v, i) => {
+      const opt = document.createElement("option");
+      opt.value = i;
+      opt.textContent = v.name + " (" + v.lang + ")";
+      voiceSelect.appendChild(opt);
+    });
+    // Try to preselect English voice if available
+    const enIndex = VOICES.findIndex(v => (v.lang || "").toLowerCase().startsWith("en"));
+    if (enIndex >= 0) voiceSelect.value = String(enIndex);
+  }
+
+  // Load voices (iOS often needs the onvoiceschanged event)
+  populateVoices();
+  if (typeof speechSynthesis !== "undefined" && "onvoiceschanged" in speechSynthesis) {
+    speechSynthesis.onvoiceschanged = populateVoices;
+  }
+
+  function speak(text, isWord = false) {
+    if (!text) return;
+    synth.cancel(); // Clear any queued speech
+    const u = new SpeechSynthesisUtterance(text);
+    const rate = parseFloat(rateCtrl.value) || 1;
+    const pitch = parseFloat(pitchCtrl.value) || 1;
+    const v = VOICES[parseInt(voiceSelect.value, 10)];
+
+    if (v) {
+      u.voice = v;
+      u.lang = v.lang || "en-US";
+    } else {
+      u.lang = "en-US";
+    }
+
+    u.rate = isWord ? rate * 0.9 : rate;
+    u.pitch = pitch;
+    synth.speak(u);
+  }
+
+  btnTest.addEventListener("click", () => {
+    speak("Hello, welcome to English practice!");
+  });
+
+  btnSpeak.addEventListener("click", () => {
+    speak(customText.value);
+  });
+
+  btnStop.addEventListener("click", () => {
+    synth.cancel();
+  });
+
+  // iOS: user gesture priming (ensures audio context is unlocked after first tap)
+  window.addEventListener("touchstart", function once() {
+    if (!synth.speaking) {
+      // create a very short, silent utterance to initialize
+      const u = new SpeechSynthesisUtterance(" ");
+      u.volume = 0; // silent
+      synth.speak(u);
+    }
+    window.removeEventListener("touchstart", once);
+  }, { passive: true });
+})();
+</script>
+</body>
+</html>
